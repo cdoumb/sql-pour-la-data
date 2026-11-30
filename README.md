@@ -1,6 +1,19 @@
 # SQL pour la data et l'IA
 
-Un livre libre en français pour maîtriser SQL de zéro au niveau d'un professionnel de la data, écrit pas à pas en apprenant.
+Un livre gratuit et ouvert, en français, pour maîtriser SQL de zéro au niveau d'un professionnel de la data. Il est écrit pas à pas, en apprenant : tu suis un parcours réel, avec ses erreurs corrigées.
+
+## À qui s'adresse-t-il ?
+
+Aux étudiants et débutants qui veulent travailler dans la data ou l'IA. Aucun prérequis en programmation : un ordinateur et de la curiosité suffisent.
+
+## Ce que tu vas utiliser
+
+- **SGBD** : PostgreSQL (gratuit, très utilisé en entreprise).
+- **Fil rouge** : une base fictive de transactions de paiement mobile. Toutes les données sont inventées.
+
+## Par où commencer ?
+
+Lis l'[introduction](chapitres/00-introduction.md), puis suis les chapitres dans l'ordre.
 
 ## Sommaire
 
@@ -30,6 +43,10 @@ chapitres/              le texte du livre
 data/                   scripts de création et de chargement des données (à venir)
 exercices_solutions/    énoncés et corrigés des exercices (à venir)
 ```
+
+## Inspirations
+
+La progression s'inspire du cours de Baraa (*Data with Baraa*) et du livre *Learning SQL* d'Alan Beaulieu. Les explications, les exemples et les données sont originaux.
 
 ## Contribuer
 
