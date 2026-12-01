@@ -21,7 +21,7 @@ Lis l'[introduction](chapitres/00-introduction.md), puis suis les chapitres dans
 |---|---|---|
 | 0 | [Introduction](chapitres/00-introduction.md) | Publié |
 | 1 | [Pourquoi les bases de données, et pourquoi SQL ?](chapitres/01-pourquoi-sql.md) | Publié |
-| 2 | Installer son environnement et premières requêtes | En cours |
+| 2 | Installer son environnement et premières requêtes | Publié |
 | 3 | Agréger et regrouper les données (`GROUP BY`, `HAVING`) | À venir |
 | 4 | Relier les tables : les jointures | À venir |
 | 5 | Sous-requêtes et CTE | À venir |
