@@ -17,23 +17,24 @@ Lis l'[introduction](chapitres/00-introduction.md), puis suis les chapitres dans
 
 ## Sommaire
 
+
 | Chapitre | Titre | Statut |
 |---|---|---|
 | 0 | [Introduction](chapitres/00-introduction.md) | Publié |
 | 1 | [Pourquoi les bases de données, et pourquoi SQL ?](chapitres/01-pourquoi-sql.md) | Publié |
-| 2 | Installer son environnement et premières requêtes | Publié |
-| 3 | Agréger et regrouper les données (`GROUP BY`, `HAVING`) | À venir |
-| 4 | Relier les tables : les jointures | À venir |
-| 5 | Sous-requêtes et CTE | À venir |
-| 6 | Fonctions de fenêtrage | À venir |
-| 7 | Dates, textes, `CASE` et opérations ensemblistes | À venir |
-| 8 | Modéliser une base de données | À venir |
-| 9 | Créer et modifier : DDL, DML, contraintes, transactions, vues | À venir |
-| 10 | Index et optimisation des requêtes | À venir |
+| 2 | [Installer son environnement et lire des données avec `SELECT`](chapitres/02-select.md) | Publié |
+| 3 | [Définir la structure : le DDL (`CREATE`, `ALTER`, `DROP`), types, clés, contraintes](chapitres/03-ddl.md) | Publié |
+| 4 | Modifier les données : le DML (`INSERT`, `UPDATE`, `DELETE`) et les transactions | À venir |
+| 5 | Filtrer les données (`AND`, `OR`, `IN`, `BETWEEN`, `LIKE`, `NULL`) | À venir |
+| 6 | Combiner les données : jointures et opérations ensemblistes | À venir |
+| 7 | Fonctions de ligne : texte, nombres, dates, `NULL`, `CASE` | À venir |
+| 8 | Agrégation et fonctions de fenêtrage | À venir |
+| 9 | Techniques avancées : sous-requêtes, CTE, vues, tables temporaires | À venir |
+| 10 | Performance : index et lecture d'un plan d'exécution | À venir |
 | 11 | SQL pour la data et l'IA : Python, qualité des données, features | À venir |
 | 12 | Projet de bout en bout | À venir |
 | Annexes | Aide-mémoire, questions d'entretien, bibliographie | À venir |
-
+ 
 Le plan peut évoluer au fil de l'écriture.
 
 ## Structure du dépôt
