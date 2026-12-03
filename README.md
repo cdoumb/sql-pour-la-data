@@ -26,7 +26,7 @@ Lis l'[introduction](chapitres/00-introduction.md), puis suis les chapitres dans
 | 3 | [Définir la structure : le DDL (`CREATE`, `ALTER`, `DROP`), types, clés, contraintes](chapitres/03-ddl.md) | Publié |
 | 4 | Modifier les données : le DML (`INSERT`, `UPDATE`, `DELETE`) et les transactions | Publié |
 | 5 | Filtrer les données (`AND`, `OR`, `IN`, `BETWEEN`, `LIKE`, `NULL`) | Publié |
-| 6 | Combiner les données : jointures et opérations ensemblistes | À venir |
+| 6 | Combiner les données : jointures et opérations ensemblistes | Publié |
 | 7 | Fonctions de ligne : texte, nombres, dates, `NULL`, `CASE` | À venir |
 | 8 | Agrégation et fonctions de fenêtrage | À venir |
 | 9 | Techniques avancées : sous-requêtes, CTE, vues, tables temporaires | À venir |
