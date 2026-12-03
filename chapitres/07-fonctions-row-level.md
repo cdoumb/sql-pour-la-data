@@ -932,7 +932,7 @@ Attention à l'ordre des arguments de `DATEDIFF` : `(part, début, fin)` en SQL 
 ---
 ## 7.11 Pour s'entraîner
 
-Exercices et solutions : [`exercices_solutions/chapitre_07_exercices_solutions.md`](../exercices_solutions/06-fonctions-exercices.md)
+Exercices et solutions : [`exercices_solutions/chapitre_07_exercices_solutions.md`](../exercices_solutions/07-fonctions-exercices.md)
 
 ## Sources
 
