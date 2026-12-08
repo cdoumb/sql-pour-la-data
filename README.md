@@ -27,8 +27,8 @@ Lis l'[introduction](chapitres/00-introduction.md), puis suis les chapitres dans
 | 4 | Modifier les données : le DML (`INSERT`, `UPDATE`, `DELETE`) et les transactions | Publié |
 | 5 | Filtrer les données (`AND`, `OR`, `IN`, `BETWEEN`, `LIKE`, `NULL`) | Publié |
 | 6 | Combiner les données : jointures et opérations ensemblistes | Publié |
-| 7 | Fonctions de ligne : texte, nombres, dates, `NULL`, `CASE` | À venir |
-| 8 | Agrégation et fonctions de fenêtrage | À venir |
+| 7 | Fonctions de ligne : texte, nombres, dates, `NULL`, `CASE` | Publié |
+| 8 | Agrégation et fonctions de fenêtrage | Publié |
 | 9 | Techniques avancées : sous-requêtes, CTE, vues, tables temporaires | À venir |
 | 10 | Performance : index et lecture d'un plan d'exécution | À venir |
 | 11 | SQL pour la data et l'IA : Python, qualité des données, features | À venir |
