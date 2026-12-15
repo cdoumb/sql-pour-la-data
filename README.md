@@ -24,12 +24,12 @@ Lis l'[introduction](chapitres/00-introduction.md), puis suis les chapitres dans
 | 1 | [Pourquoi les bases de données, et pourquoi SQL ?](chapitres/01-pourquoi-sql.md) | Publié |
 | 2 | [Installer son environnement et lire des données avec `SELECT`](chapitres/02-select.md) | Publié |
 | 3 | [Définir la structure : le DDL (`CREATE`, `ALTER`, `DROP`), types, clés, contraintes](chapitres/03-ddl.md) | Publié |
-| 4 | Modifier les données : le DML (`INSERT`, `UPDATE`, `DELETE`) et les transactions | Publié |
-| 5 | Filtrer les données (`AND`, `OR`, `IN`, `BETWEEN`, `LIKE`, `NULL`) | Publié |
-| 6 | Combiner les données : jointures et opérations ensemblistes | Publié |
-| 7 | Fonctions de ligne : texte, nombres, dates, `NULL`, `CASE` | Publié |
-| 8 | Agrégation et fonctions de fenêtrage | Publié |
-| 9 | Techniques avancées : sous-requêtes, CTE, vues, tables temporaires | À venir |
+| 4 | [Modifier les données : le DML (`INSERT`, `UPDATE`, `DELETE`) et les transactions](chapitres/04-dml-data-manipulate-language.md) | Publié |
+| 5 | [Filtrer les données (`AND`, `OR`, `IN`, `BETWEEN`, `LIKE`, `NULL`)](chapitres/05-filtrage.md) | Publié |
+| 6 | [Combiner les données : jointures et opérations ensemblistes](chapitres/06-jointures.md) | Publié |
+| 7 | [Fonctions de ligne : texte, nombres, dates, `NULL`, `CASE`](chapitres/07-fonctions-row-level.md) | Publié |
+| 8 | [Agrégation et fonctions de fenêtrage](chapitres/08-agregration-fonctions-fenetrage.md) | Publié |
+| 9 | [Techniques avancées : sous-requêtes, CTE, vues, tables temporaires](chapitres/09-techniques-avancees.md) | Publié |
 | 10 | Performance : index et lecture d'un plan d'exécution | À venir |
 | 11 | SQL pour la data et l'IA : Python, qualité des données, features | À venir |
 | 12 | Projet de bout en bout | À venir |
