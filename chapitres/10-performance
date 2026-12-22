@@ -1,0 +1,545 @@
+# Chapitre 10 : Les index et les plans d'exécution
+
+> **À la fin de ce chapitre, tu sauras** expliquer ce qu'est un index, en créer un, vérifier avec `EXPLAIN` qu'il sert vraiment, et décider quand il ne faut **pas** en créer.
+
+> **SGBD : PostgreSQL.** Les vidéos de Baraa utilisent SQL Server, et les index sont l'un des sujets où les deux diffèrent le plus. Les encadrés « Autres SGBD » signalent ces différences.
+
+**Sommaire**
+
+0. Charger les données
+1. Le problème
+2. Qu'est-ce qu'un index ?
+3. Ton premier index
+4. Lire un plan d'exécution
+5. Quand l'index n'est pas utilisé
+6. Les types d'index
+7. Index et jointures
+8. Le prix d'un index
+9. Une stratégie en cinq étapes
+10. La maintenance
+11. Pour aller plus loin : partitionnement et stockage en colonnes
+12. Teste-toi
+13. Exercices
+---
+
+## 0. Charger les données
+
+Avec 24 lignes, un index ne change rien de visible. Il faut du volume : **100 000 clients** et **1 000 000 de transactions**, toutes inventées.
+
+1. Télécharge [`data/10-jeu-donnees.sql`](../data/10-jeu-donnees.sql).
+2. Ouvre-le dans le Query Tool de pgAdmin (icône **Open File**).
+3. Exécute-le avec **F5** (compte quelques secondes à quelques dizaines de secondes).
+
+> Ce script **remplace** les tables `clients` et `transactions` des chapitres précédents. Relance-le si tu veux repartir de zéro.
+
+Exécute les requêtes de ce chapitre **une par une** : sélectionne la requête, puis F5.
+
+---
+
+## 1. Le problème
+
+Tu cherches les opérations du client 4242 :
+
+```sql
+SELECT * FROM transactions WHERE id_client = 4242;
+```
+
+Le résultat contient **10 lignes**. Pour les trouver, PostgreSQL a pourtant lu **le million de lignes**, une par une. Il n'avait aucun moyen de savoir où elles étaient.
+
+C'est comme chercher le mot « jointure » dans un livre de 500 pages **sans index à la fin** : tu dois tout feuilleter. Avec l'index, tu cherches le mot dans une liste triée, tu lis les numéros de pages, et tu y vas directement.
+
+---
+
+## 2. Qu'est-ce qu'un index ?
+
+Un **index** est une structure **séparée de la table**, qui contient les valeurs d'une ou plusieurs colonnes, **triées**, avec pour chacune l'**adresse** de la ligne correspondante.
+
+### Comment la table est rangée
+
+PostgreSQL range une table dans des **pages** de 8 Ko. Les lignes sont posées là où il y a de la place, **sans ordre garanti**. Ce rangement s'appelle le **heap** (« le tas »). Notre table `transactions` occupe environ 8 300 pages.
+
+Lire une page coûte du temps. Aller vite, c'est surtout **lire moins de pages**.
+
+### La forme d'un index : le B-tree
+
+L'index par défaut est le **B-tree** (arbre équilibré). Voici une version très simplifiée :
+
+```
+                     [ 33 000 | 66 000 ]                 <- racine
+                    /          |         \
+       [11 000 | 22 000]      ...         ...            <- niveau intermédiaire
+        /       |      \
+   [1 ...]  [11 000 ...]  [22 000 ...]                   <- feuilles
+              |
+              +--> (id_client 11 000 -> page 512, ligne 7)
+```
+
+Pour trouver une valeur, on part de la racine et on choisit une branche à chaque niveau, comme au jeu du « plus grand ou plus petit ». Avec un million de lignes, il suffit de **3 ou 4 pages** pour arriver à la bonne feuille.
+
+Comme les feuilles sont triées, un B-tree sert pour :
+
+- l'égalité : `=`, `IN` ;
+- les intervalles : `<`, `>`, `<=`, `>=`, `BETWEEN` ;
+- le tri : `ORDER BY` ;
+- le début d'un texte : `LIKE 'abc%'` (sous conditions, voir la section 5).
+
+---
+
+## 3. Ton premier index
+
+### Avant : mesurer
+
+```sql
+EXPLAIN ANALYZE
+SELECT * FROM transactions WHERE id_client = 4242;
+```
+
+Tu obtiens quelque chose comme ceci (extrait) :
+
+```
+Gather  (actual time=20.566..72.718 rows=10 loops=1)
+  ->  Parallel Seq Scan on transactions
+        Filter: (id_client = 4242)
+        Rows Removed by Filter: 333330
+Execution Time: 72.758 ms
+```
+
+`Seq Scan` veut dire **lecture séquentielle** : toute la table. `Parallel` veut dire que plusieurs processus se sont partagé le travail (ici trois, qui ont chacun écarté environ 333 000 lignes).
+
+### Créer l'index
+
+```sql
+CREATE INDEX idx_tx_client ON transactions (id_client);
+```
+
+La syntaxe se lit : `CREATE INDEX nom_de_l_index ON table (colonne);`
+
+### Après : mesurer de nouveau
+
+```sql
+EXPLAIN ANALYZE
+SELECT * FROM transactions WHERE id_client = 4242;
+```
+
+```
+Bitmap Heap Scan on transactions  (actual time=0.043..0.066 rows=10 loops=1)
+  ->  Bitmap Index Scan on idx_tx_client
+        Index Cond: (id_client = 4242)
+Execution Time: 0.095 ms
+```
+
+De **73 ms** à **0,1 ms** : plusieurs centaines de fois plus rapide, **sans changer la requête**.
+
+> Tes temps seront différents : ils dépendent de ta machine et de ce qui est déjà en mémoire. Compare l'avant et l'après sur **ton** PC.
+
+### Les index que tu avais déjà
+
+Une `PRIMARY KEY` ou une contrainte `UNIQUE` crée **automatiquement** un index :
+
+```sql
+EXPLAIN ANALYZE
+SELECT * FROM transactions WHERE id_transaction = 500000;
+-- Index Scan using transactions_pkey
+```
+
+Attention : une **clé étrangère** (`REFERENCES`) n'en crée **pas**. C'est pour cela qu'il a fallu créer `idx_tx_client`.
+
+Pour supprimer un index (les données de la table ne sont pas touchées) :
+
+```sql
+DROP INDEX nom_de_l_index;
+```
+
+---
+
+## 4. Lire un plan d'exécution
+
+Avant d'exécuter une requête, PostgreSQL prépare un **plan** : la liste des étapes. C'est l'**optimiseur** qui le choisit, en estimant le coût de plusieurs chemins. Comme un GPS, il compare des itinéraires avant de partir.
+
+| Commande | Exécute la requête ? | Ce que tu vois |
+|---|---|---|
+| `EXPLAIN` | Non | les estimations |
+| `EXPLAIN ANALYZE` | **Oui** | les estimations et la réalité |
+| `EXPLAIN (ANALYZE, BUFFERS)` | **Oui** | en plus, les pages lues |
+
+> **Danger :** `EXPLAIN ANALYZE` exécute vraiment la requête. Sur un `UPDATE` ou un `DELETE`, les données changent. Entoure-le d'une transaction : `BEGIN; EXPLAIN ANALYZE ... ; ROLLBACK;`
+
+### Une ligne décodée
+
+```
+Index Scan using transactions_pkey on transactions
+  (cost=0.42..8.44 rows=1 width=33) (actual time=0.023..0.024 rows=1 loops=1)
+```
+
+| Élément | Sens |
+|---|---|
+| `cost=0.42..8.44` | coût estimé (démarrage..total). Ce ne sont **pas** des millisecondes |
+| premier `rows=1` | nombre de lignes **prévu** |
+| `width=33` | taille moyenne d'une ligne, en octets |
+| `actual time` | temps réel, en millisecondes |
+| second `rows=1` | nombre de lignes **réel** |
+| `loops` | nombre de fois où l'étape a été répétée |
+
+Un plan est un **arbre** : lis-le **de l'intérieur vers l'extérieur** (les lignes les plus décalées s'exécutent en premier et envoient leurs résultats à l'étape du dessus).
+
+### Les quatre façons de lire une table
+
+| Étape | Ce que fait PostgreSQL | Fréquent quand |
+|---|---|---|
+| `Seq Scan` | lit toute la table | on veut une grande partie des lignes |
+| `Index Scan` | cherche dans l'index, puis va chercher chaque ligne dans la table | très peu de lignes |
+| `Bitmap Index Scan` + `Bitmap Heap Scan` | note d'abord toutes les pages utiles, puis lit chacune une seule fois | un nombre moyen de lignes, ou des lignes dispersées |
+| `Index Only Scan` | répond avec l'index seul, sans lire la table | toutes les colonnes demandées sont dans l'index |
+
+Exemple d'`Index Only Scan` :
+
+```sql
+EXPLAIN ANALYZE
+SELECT id_client FROM transactions WHERE id_client = 4242;
+```
+
+La ligne `Heap Fetches: 0` confirme que la table n'a pas été consultée.
+
+**Aucune de ces étapes n'est « mauvaise » en soi.** Un `Seq Scan` est le bon choix quand il faut lire presque tout.
+
+> **Autres SGBD :** SQL Server parle de *Table Scan*, *Index Scan*, *Index Seek* (aller droit au but) et *Key Lookup* (retourner dans la table). Il affiche le plan sous forme de dessin, qu'on lit de droite à gauche. PostgreSQL n'a pas d'étape nommée *Seek* : on reconnaît la recherche ciblée à la ligne `Index Cond`.
+
+---
+
+## 5. Quand l'index n'est pas utilisé
+
+C'est la partie qui surprend le plus au début : **créer un index ne force pas PostgreSQL à l'utiliser.**
+
+### Cas 1 : la requête prend trop de lignes
+
+```sql
+EXPLAIN ANALYZE
+SELECT * FROM transactions WHERE statut = 'reussi';   -- 98 % de la table
+```
+
+PostgreSQL choisit un `Seq Scan`, et il a raison : passer par un index pour lire presque toutes les lignes ferait **plus** de travail. On dit que la condition est peu **sélective**.
+
+### Cas 2 : une fonction cache la colonne
+
+```sql
+CREATE INDEX idx_tx_date ON transactions (date_transaction);
+
+-- L'index ne peut pas servir à chercher
+EXPLAIN ANALYZE
+SELECT * FROM transactions
+WHERE TO_CHAR(date_transaction, 'YYYY-MM') = '2026-03';
+
+-- La même question, écrite comme un intervalle
+EXPLAIN ANALYZE
+SELECT * FROM transactions
+WHERE date_transaction >= '2026-03-01'
+  AND date_transaction <  '2026-04-01';
+```
+
+L'index est trié sur `date_transaction`, pas sur `TO_CHAR(date_transaction, ...)`. **Règle : laisse la colonne seule d'un côté de la comparaison.**
+
+Même piège avec `WHERE montant * 2 > 10000` : écris `WHERE montant > 5000`.
+
+### Cas 3 : `LIKE` qui commence par `%`
+
+`LIKE '%0042'` ne dit pas par quoi le texte commence : le tri de l'index ne sert à rien.
+
+Pour `LIKE '7700%'`, un B-tree peut servir, mais avec la plupart des réglages de langue il faut le créer avec l'option `text_pattern_ops` :
+
+```sql
+CREATE INDEX idx_clients_tel_prefixe ON clients (telephone text_pattern_ops);
+```
+
+### Cas 4 : la table est petite
+
+Sur 24 lignes, tout tient dans une page. La lire directement est plus rapide que de passer par un index.
+
+---
+
+## 6. Les types d'index
+
+Pour que les plans ci-dessous soient clairs, supprime d'abord les deux index d'essai :
+
+```sql
+DROP INDEX idx_tx_client;
+DROP INDEX idx_tx_date;
+```
+
+### 6.1 L'index composite (plusieurs colonnes)
+
+```sql
+CREATE INDEX idx_tx_client_date ON transactions (id_client, date_transaction);
+```
+
+Il est trié par client, puis par date **à l'intérieur de chaque client**. Comme un annuaire trié par nom, puis par prénom.
+
+| Condition | L'index est-il efficace ? |
+|---|---|
+| `id_client = 4242` | Oui |
+| `id_client = 4242 AND date_transaction >= '2026-01-01'` | Oui |
+| `date_transaction = '2026-03-15'` seule | Non |
+
+C'est la **règle de la colonne de gauche** : on ne peut pas chercher un prénom dans l'annuaire sans connaître le nom. Place en premier la colonne filtrée par **égalité**, puis celle de l'intervalle ou du tri.
+
+Il évite aussi un tri :
+
+```sql
+EXPLAIN ANALYZE
+SELECT * FROM transactions
+WHERE id_client = 4242
+ORDER BY date_transaction DESC
+LIMIT 5;
+```
+
+Le plan montre `Index Scan Backward` et aucune étape `Sort` : les lignes sortent déjà dans l'ordre.
+
+### 6.2 L'index unique
+
+```sql
+CREATE UNIQUE INDEX idx_clients_tel ON clients (telephone);
+```
+
+Il accélère la recherche **et** interdit les doublons. Cette insertion échoue, et c'est voulu :
+
+```sql
+INSERT INTO clients VALUES (100001, 'Test', '770000001', 'Dakar');
+-- ERROR: duplicate key value violates unique constraint "idx_clients_tel"
+```
+
+Pour exprimer une règle métier, on écrit souvent la contrainte : `ALTER TABLE ... ADD CONSTRAINT ... UNIQUE (...)`. Elle crée le même type d'index.
+
+### 6.3 L'index partiel
+
+Il n'indexe qu'**une partie des lignes**. Les échecs ne font que 2 % des transactions, et une équipe support les consulte souvent :
+
+```sql
+CREATE INDEX idx_tx_echecs ON transactions (date_transaction)
+WHERE statut = 'echoue';
+
+EXPLAIN ANALYZE
+SELECT * FROM transactions
+WHERE statut = 'echoue' AND date_transaction >= '2026-12-01';
+```
+
+Sur notre jeu de données, il pèse environ **180 Ko**, contre une vingtaine de Mo pour l'index composite. La requête doit contenir la même condition (`statut = 'echoue'`) pour pouvoir l'utiliser.
+
+> **Autres SGBD :** SQL Server l'appelle *filtered index*.
+
+### 6.4 L'index couvrant (`INCLUDE`)
+
+`INCLUDE` ajoute des colonnes **transportées** par l'index, sans servir au tri :
+
+```sql
+CREATE INDEX idx_tx_client_montant ON transactions (id_client) INCLUDE (montant);
+VACUUM ANALYZE transactions;
+
+EXPLAIN ANALYZE
+SELECT SUM(montant) FROM transactions WHERE id_client = 4242;
+-- Index Only Scan
+```
+
+### 6.5 L'index sur une expression
+
+Si tu dois vraiment chercher avec une fonction, indexe **le résultat de la fonction** :
+
+```sql
+CREATE INDEX idx_clients_nom_min ON clients (LOWER(nom));
+
+SELECT * FROM clients WHERE LOWER(nom) = 'client 42';
+```
+
+### 6.6 Les autres méthodes
+
+| Méthode | Pour quoi ? |
+|---|---|
+| **B-tree** (par défaut) | presque tout |
+| **BRIN** | très grandes tables dont les lignes arrivent dans l'ordre (dates d'un journal) ; minuscule |
+| **GIN** | chercher **à l'intérieur** d'une valeur : JSON, tableaux, texte intégral |
+| **GiST** | données géographiques, plages |
+| **Hash** | égalité uniquement ; rarement nécessaire |
+
+```sql
+CREATE INDEX idx_tx_date_brin ON transactions USING brin (date_transaction);
+```
+
+Sur nos données, ce BRIN pèse quelques dizaines de Ko. Il retient seulement la plus petite et la plus grande date de chaque groupe de pages.
+
+### Et « clustered » / « nonclustered » ?
+
+Ces mots reviennent souvent dans les vidéos et en entretien. Ils viennent surtout de SQL Server.
+
+- **Clustered** : la table **elle-même** est rangée dans l'ordre de l'index. Il ne peut y en avoir qu'un par table.
+- **Nonclustered** : une structure à part qui pointe vers les lignes.
+
+En PostgreSQL, la table est un heap et **tous les index sont des structures à part**. Il existe une commande `CLUSTER` qui réécrit la table dans l'ordre d'un index, mais **une seule fois** : l'ordre n'est pas maintenu ensuite, et la table est verrouillée pendant l'opération.
+
+> **Autres SGBD :** dans SQL Server, la clé primaire est par défaut un index clustered. Dans MySQL (moteur InnoDB), la table est toujours rangée selon la clé primaire.
+
+---
+
+## 7. Index et jointures
+
+```sql
+EXPLAIN ANALYZE
+SELECT c.nom, t.montant
+FROM clients c
+JOIN transactions t ON t.id_client = c.id_client
+WHERE c.telephone = '770004242';
+```
+
+PostgreSQL trouve **un** client grâce à l'index sur le téléphone, puis ses transactions grâce à l'index sur `id_client`.
+
+Il dispose de trois méthodes pour joindre :
+
+| Méthode | Principe | Adaptée à |
+|---|---|---|
+| `Nested Loop` | pour chaque ligne de gauche, chercher à droite | peu de lignes à gauche, index à droite |
+| `Hash Join` | construire une table de correspondance en mémoire, puis parcourir l'autre | grands volumes, égalité |
+| `Merge Join` | avancer en parallèle dans deux listes triées | données déjà triées |
+
+**Réflexe à prendre :** indexe les colonnes de clé étrangère utilisées dans tes jointures.
+
+### Peut-on forcer un plan ?
+
+PostgreSQL n'a pas de *hints* intégrés (SQL Server en a, comme `FORCESEEK` ou `OPTION (HASH JOIN)`). Si un plan paraît mauvais, vérifie d'abord les statistiques, la façon d'écrire la requête et les index.
+
+---
+
+## 8. Le prix d'un index
+
+Un index n'est pas gratuit.
+
+- **Écritures plus lentes** : chaque `INSERT`, la plupart des `UPDATE` et le nettoyage après les `DELETE` doivent aussi entretenir les index.
+- **Espace disque** : voici comment le mesurer.
+
+```sql
+SELECT indexrelname AS index_name,
+       pg_size_pretty(pg_relation_size(indexrelid)) AS taille,
+       idx_scan AS nb_utilisations
+FROM pg_stat_user_indexes
+WHERE relname = 'transactions'
+ORDER BY pg_relation_size(indexrelid) DESC;
+```
+
+- **Verrou à la création** : `CREATE INDEX` bloque les écritures sur la table pendant la construction. En production, on utilise `CREATE INDEX CONCURRENTLY`, plus lent mais non bloquant (impossible à l'intérieur d'une transaction).
+
+| Type de système | Exemple | Priorité | Conséquence |
+|---|---|---|---|
+| **OLTP** (transactions) | application de paiement mobile | écrire vite, lire peu de lignes | peu d'index, bien choisis |
+| **OLAP** (analyse) | entrepôt de données, tableaux de bord | lire et agréger beaucoup | davantage d'index possibles, autres techniques (section 11) |
+
+---
+
+## 9. Une stratégie en cinq étapes
+
+> **N'ajoute pas un index « au cas où ». Ajoute-le parce qu'une requête réelle en a besoin, et vérifie le résultat.**
+
+1. **Comprendre le système** : surtout des écritures (OLTP) ou des analyses (OLAP) ?
+2. **Trouver les requêtes importantes** : les plus lentes et les plus fréquentes. L'extension `pg_stat_statements` aide à les repérer.
+3. **Lire leur plan** avec `EXPLAIN (ANALYZE, BUFFERS)` : où part le temps ? Combien de lignes sont écartées ?
+4. **Créer un index adapté** aux colonnes de `WHERE`, `JOIN` et `ORDER BY`.
+5. **Comparer avant et après.** Si le plan ne change pas, supprime l'index.
+
+---
+
+## 10. La maintenance
+
+### Les statistiques
+
+L'optimiseur décide à partir de **statistiques** sur les données (nombre de lignes, valeurs fréquentes, répartition). Si elles sont périmées, il peut choisir un mauvais plan.
+
+```sql
+ANALYZE transactions;
+```
+
+PostgreSQL le fait automatiquement (**autovacuum**). Lance-le toi-même après un gros chargement. Signe d'alerte : dans un plan, les `rows` prévus et réels sont très différents.
+
+### Les lignes mortes et le gonflement
+
+Un `UPDATE` ou un `DELETE` laisse d'anciennes versions des lignes. `VACUUM` libère leur place pour la réutiliser. Un index peut malgré tout **gonfler** avec le temps ; on le reconstruit alors :
+
+```sql
+REINDEX INDEX CONCURRENTLY idx_tx_client_date;
+```
+
+### Les index inutiles ou en double
+
+- La requête de la section 8 montre `nb_utilisations`. Un index à **0** depuis longtemps est suspect. Vérifie avant de supprimer : il peut garantir une unicité, ou servir à un rapport annuel. Les compteurs peuvent aussi avoir un léger retard.
+- Un index sur `(id_client)` est souvent redondant si un index sur `(id_client, date_transaction)` existe déjà.
+
+> **Autres SGBD :** SQL Server propose des suggestions d'index manquants, `UPDATE STATISTICS`, et `REORGANIZE` / `REBUILD` contre la fragmentation (repères souvent cités : 10 % et 30 %). Ces commandes et ces seuils ne s'appliquent pas à PostgreSQL.
+
+---
+
+## 11. Pour aller plus loin
+
+### Le partitionnement
+
+On découpe une très grande table en **morceaux** (partitions), par exemple un par année. On continue à interroger une seule table.
+
+```sql
+CREATE TABLE tx_part (LIKE transactions) PARTITION BY RANGE (date_transaction);
+
+CREATE TABLE tx_2024 PARTITION OF tx_part FOR VALUES FROM ('2024-01-01') TO ('2025-01-01');
+CREATE TABLE tx_2025 PARTITION OF tx_part FOR VALUES FROM ('2025-01-01') TO ('2026-01-01');
+CREATE TABLE tx_2026 PARTITION OF tx_part FOR VALUES FROM ('2026-01-01') TO ('2027-01-01');
+
+INSERT INTO tx_part SELECT * FROM transactions;
+ANALYZE tx_part;
+
+EXPLAIN ANALYZE
+SELECT COUNT(*) FROM tx_part
+WHERE date_transaction >= '2026-01-01' AND date_transaction < '2027-01-01';
+```
+
+Seule `tx_2026` apparaît dans le plan : les autres sont écartées (**partition pruning**). Ici encore, filtre sur la colonne elle-même : avec `EXTRACT(YEAR FROM date_transaction) = 2026`, PostgreSQL lirait toutes les partitions.
+
+La borne `TO` est **exclue**. Une date hors de toutes les partitions provoque une erreur à l'insertion.
+
+C'est utile pour de très grandes tables (journaux, historique des ventes) et pour supprimer vite d'anciennes données (`DROP TABLE tx_2024;`). Sur une petite table, c'est une complication inutile.
+
+### Lignes ou colonnes ?
+
+| | Stockage par lignes (*rowstore*) | Stockage par colonnes (*columnstore*) |
+|---|---|---|
+| Rangement | toutes les colonnes d'une ligne ensemble | toutes les valeurs d'une colonne ensemble |
+| Bon pour | transactions (OLTP) | agrégations sur des millions de lignes (OLAP) |
+| Compression | faible | forte |
+
+PostgreSQL standard stocke par lignes. Le stockage en colonnes existe dans SQL Server (*columnstore index*), dans des entrepôts comme BigQuery ou Snowflake, dans des formats comme Parquet, et dans certaines extensions de PostgreSQL.
+
+---
+
+## 12. Teste-toi
+
+1. Qu'est-ce qu'un index ?
+2. Une clé étrangère crée-t-elle un index en PostgreSQL ?
+3. Quelle différence entre `EXPLAIN` et `EXPLAIN ANALYZE` ?
+4. Pourquoi PostgreSQL peut-il ignorer un index ?
+5. Un index sur `(a, b)` aide-t-il beaucoup une recherche sur `b` seule ?
+6. Pourquoi ne pas indexer toutes les colonnes ?
+
+<details>
+<summary>Réponses</summary>
+
+1. Une structure triée, séparée de la table, qui permet de retrouver des lignes sans tout lire.
+2. Non. Seules `PRIMARY KEY` et `UNIQUE` (et les contraintes d'exclusion) en créent un automatiquement.
+3. `EXPLAIN` estime ; `EXPLAIN ANALYZE` exécute et mesure.
+4. Trop de lignes à lire, table petite, fonction appliquée à la colonne, `LIKE '%...'`, statistiques périmées.
+5. En général non : `a` est la colonne de gauche.
+6. Chaque index ralentit les écritures et prend de la place.
+
+</details>
+
+
+---
+
+## 13. Exercices
+
+[Exercices et solutions](../exercices_solutions/10-performance-indexes.md)
+
+## Sources
+
+- Data with Baraa, cours SQL (YouTube).
+- Documentation officielle de PostgreSQL : chapitres « Indexes », « Using EXPLAIN » et « Table Partitioning ».
+- Alan Beaulieu, *Learning SQL*.
